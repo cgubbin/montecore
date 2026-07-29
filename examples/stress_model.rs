@@ -29,7 +29,7 @@ fn main() -> Result<(), MontecoreError> {
     let covariance = arr2(&[[1.0, 0.8], [0.8, 1.0]]);
     let means = ndarray::arr1(&[10.0, 10.0]);
 
-    let input = InputSpec::Correlated {
+    let input = InputSpec::CorrelatedGaussian {
         means: means.view(),
         covariance: covariance.view(),
     };

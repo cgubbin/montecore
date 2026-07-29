@@ -75,7 +75,7 @@
 //! let stddev = arr1(&[5.0, 1.0]);
 //!
 //! let result = MonteCarlo::run(
-//!     InputSpec::Independent {
+//!     InputSpec::IndependentGaussian {
 //!         means: means.view(),
 //!         marginal_scale: stddev.view(),
 //!     },
@@ -107,7 +107,7 @@
 //! ## Independent Inputs
 //!
 //! ```ignore
-//! InputSpec::Independent {
+//! InputSpec::IndependentGaussian {
 //!     means: means.view(),
 //!     marginal_scale: marginal_scale.view(),
 //! };
@@ -392,6 +392,8 @@ pub enum MontecoreError {
     Operator(#[from] operator::OperatorError),
     #[error("error in sampler: {0:?}")]
     Sampler(#[from] input::SampleError),
+    #[error("indepedent uniform input is incompatible with Gaussian sampling")]
+    IncompatibleInput,
 }
 
 pub struct MonteCarlo;
@@ -424,6 +426,9 @@ impl MonteCarlo {
 
         match sampling {
             SamplingMethod::Gaussian => {
+                if matches!(input, InputSpec::IndependentUniform { .. }) {
+                    return Err(MontecoreError::IncompatibleInput);
+                }
                 let compiled = input.compile_gaussian(options.seed)?;
                 let mut engine = MonteCarloEngine {
                     compiled,
@@ -528,7 +533,7 @@ mod tests {
     fn monte_carlo_is_reproducible() {
         let means = ndarray::array![0.0, 1.0];
         let marginal_scale = ndarray::array![1.0, 2.0];
-        let input = InputSpec::Independent {
+        let input = InputSpec::IndependentGaussian {
             means: means.view(),
             marginal_scale: marginal_scale.view(),
         };
@@ -582,7 +587,7 @@ mod tests {
     fn gaussian_mean_is_correct() {
         let means = ndarray::array![1.0, 2.0];
         let marginal_scale = ndarray::array![0.01, 0.01];
-        let input = InputSpec::Independent {
+        let input = InputSpec::IndependentGaussian {
             means: means.view(),
             marginal_scale: marginal_scale.view(),
         };
@@ -624,7 +629,7 @@ mod tests {
     fn independent_inputs_have_diagonal_covariance() {
         let means = ndarray::array![0.0, 0.0, 0.0];
         let marginal_scale = ndarray::array![1.0, 2.0, 3.0];
-        let input = InputSpec::Independent {
+        let input = InputSpec::IndependentGaussian {
             means: means.view(),
             marginal_scale: marginal_scale.view(),
         };

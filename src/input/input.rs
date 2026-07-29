@@ -4,8 +4,8 @@ use ndarray_rand::rand_distr::{Distribution, StandardNormal};
 use num_traits::Float;
 
 use crate::input::{
-    AffineModel, GaussianAffine, GaussianSampler, InputModel, LatinHypercubeSampler, LhsAffine,
-    SampleError, SamplingStrategy,
+    model::UnitCubeModel, AffineModel, GaussianAffine, GaussianSampler, InputModel,
+    LatinHypercubeSampler, LhsAffine, SampleError, SamplingStrategy,
 };
 
 pub type SampleMatrix<E> = Array2<E>;
@@ -21,11 +21,15 @@ pub type SampleMatrix<E> = Array2<E>;
 /// sampling
 #[derive(Clone)]
 pub enum InputSpec<'a, E> {
-    Independent {
+    IndependentGaussian {
         means: ArrayView1<'a, E>,
         marginal_scale: ArrayView1<'a, E>,
     },
-    Correlated {
+    IndependentUniform {
+        lower: ArrayView1<'a, E>,
+        upper: ArrayView1<'a, E>,
+    },
+    CorrelatedGaussian {
         means: ArrayView1<'a, E>,
         covariance: ArrayView2<'a, E>,
     },
@@ -55,12 +59,15 @@ impl<E> InputSpec<'_, E> {
         let sampler = GaussianSampler;
 
         let model = match self {
-            Self::Independent {
+            Self::IndependentGaussian {
                 means,
                 marginal_scale,
             } => AffineModel::diagonal(means, marginal_scale),
 
-            Self::Correlated { means, covariance } => AffineModel::gaussian(means, covariance),
+            Self::CorrelatedGaussian { means, covariance } => {
+                AffineModel::gaussian(means, covariance)
+            }
+            _ => panic!("called gaussian compiler with uniform samples"),
         }?;
 
         Ok(CompiledInput {
@@ -74,7 +81,7 @@ impl<E> InputSpec<'_, E> {
     pub fn compile_lhs(
         self,
         seed: u64,
-    ) -> Result<CompiledInput<E, LatinHypercubeSampler, LhsAffine<E>>, SampleError>
+    ) -> Result<CompiledInput<E, LatinHypercubeSampler, UnitCubeModel<E>>, SampleError>
     where
         E: Float + Scalar + From<f64>,
         StandardNormal: Distribution<E>,
@@ -82,20 +89,29 @@ impl<E> InputSpec<'_, E> {
         let sampler = LatinHypercubeSampler;
 
         let model = match self {
-            Self::Independent {
+            Self::IndependentGaussian {
                 means,
                 marginal_scale,
-            } => AffineModel::diagonal(means, marginal_scale),
+            } => UnitCubeModel::Gaussian(LhsAffine {
+                inner: AffineModel::diagonal(means, marginal_scale)?,
+            }),
 
-            Self::Correlated { .. } => {
+            Self::IndependentUniform { lower, upper } => UnitCubeModel::Uniform(LhsAffine {
+                inner: AffineModel::diagonal_from_owned(
+                    lower.to_owned(),
+                    upper.to_owned() - lower,
+                )?,
+            }),
+
+            Self::CorrelatedGaussian { .. } => {
                 return Err(SampleError::InvalidPattern(
                     "called an lhs sampling routine with correlated data",
                 ));
             }
-        }?;
+        };
 
         Ok(CompiledInput {
-            model: LhsAffine { inner: model },
+            model,
             sampler,
             seed,
             float: std::marker::PhantomData,
@@ -134,7 +150,7 @@ mod test {
         let means = array![0.0, 0.0, 0.0];
         let marginal_scale = array![1.0, 1.0, 1.0];
 
-        let compiled = InputSpec::Independent {
+        let compiled = InputSpec::IndependentGaussian {
             means: means.view(),
             marginal_scale: marginal_scale.view(),
         }
@@ -154,7 +170,7 @@ mod test {
         let means = array![5.0];
         let stddev = array![2.0];
 
-        let input = InputSpec::Independent {
+        let input = InputSpec::IndependentGaussian {
             means: means.view(),
             marginal_scale: stddev.view(),
         };
@@ -182,7 +198,7 @@ mod test {
 
         let covariance = array![[1.0, 0.8], [0.8, 1.0]];
 
-        let input = InputSpec::Correlated {
+        let input = InputSpec::CorrelatedGaussian {
             means: means.view(),
             covariance: covariance.view(),
         };
@@ -216,14 +232,14 @@ mod test {
         let means = array![0.0];
         let scale = array![1.0];
 
-        let a = InputSpec::Independent {
+        let a = InputSpec::IndependentGaussian {
             means: means.view(),
             marginal_scale: scale.view(),
         }
         .compile_gaussian(123)
         .unwrap();
 
-        let b = InputSpec::Independent {
+        let b = InputSpec::IndependentGaussian {
             means: means.view(),
             marginal_scale: scale.view(),
         }
@@ -246,14 +262,14 @@ mod test {
         let means = array![0.0];
         let scale = array![1.0];
 
-        let a = InputSpec::Independent {
+        let a = InputSpec::IndependentGaussian {
             means: means.view(),
             marginal_scale: scale.view(),
         }
         .compile_gaussian(1)
         .unwrap();
 
-        let b = InputSpec::Independent {
+        let b = InputSpec::IndependentGaussian {
             means: means.view(),
             marginal_scale: scale.view(),
         }
@@ -277,7 +293,7 @@ mod test {
 
         let covariance = array![[1.0, 2.0], [2.0, 1.0]];
 
-        let input = InputSpec::Correlated {
+        let input = InputSpec::CorrelatedGaussian {
             means: means.view(),
             covariance: covariance.view(),
         };
@@ -292,7 +308,7 @@ mod test {
         let means = array![0.0, 0.0, 0.0];
         let marginal_scale = array![1.0, 1.0, 1.0];
 
-        let compiled = InputSpec::Independent {
+        let compiled = InputSpec::IndependentGaussian {
             means: means.view(),
             marginal_scale: marginal_scale.view(),
         }
@@ -312,14 +328,14 @@ mod test {
         let means = array![0.0];
         let marginal_scale = array![1.0];
 
-        let a = InputSpec::Independent {
+        let a = InputSpec::IndependentGaussian {
             means: means.view(),
             marginal_scale: marginal_scale.view(),
         }
         .compile_lhs(123)
         .unwrap();
 
-        let b = InputSpec::Independent {
+        let b = InputSpec::IndependentGaussian {
             means: means.view(),
             marginal_scale: marginal_scale.view(),
         }
@@ -336,7 +352,7 @@ mod test {
         let means = array![0.0];
         let scale = array![1.0];
 
-        let compiled = InputSpec::Independent {
+        let compiled = InputSpec::IndependentGaussian {
             means: means.view(),
             marginal_scale: scale.view(),
         }
@@ -368,7 +384,7 @@ mod test {
 
         let scale = array![1.0, 1.0, 1.0];
 
-        let compiled = InputSpec::Independent {
+        let compiled = InputSpec::IndependentGaussian {
             means: means.view(),
             marginal_scale: scale.view(),
         }
@@ -401,7 +417,7 @@ mod test {
         let means = array![1.0, 2.0];
         let marginal_scale = array![1.0];
 
-        let input = InputSpec::Independent {
+        let input = InputSpec::IndependentGaussian {
             means: means.view(),
             marginal_scale: marginal_scale.view(),
         };
@@ -417,7 +433,7 @@ mod test {
 
         let covariance = array![[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
-        let input = InputSpec::Correlated {
+        let input = InputSpec::CorrelatedGaussian {
             means: means.view(),
             covariance: covariance.view(),
         };
@@ -431,7 +447,7 @@ mod test {
         let means = array![5.0];
         let marginal_scale = array![0.0];
 
-        let compiled = InputSpec::Independent {
+        let compiled = InputSpec::IndependentGaussian {
             means: means.view(),
             marginal_scale: marginal_scale.view(),
         }
@@ -455,14 +471,14 @@ mod test {
 
         let covariance = array![[1.0, 0.0, 0.0], [0.0, 4.0, 0.0], [0.0, 0.0, 9.0]];
 
-        let independent = InputSpec::Independent {
+        let independent = InputSpec::IndependentGaussian {
             means: means.view(),
             marginal_scale: marginal_scale.view(),
         }
         .compile_gaussian(42)
         .unwrap();
 
-        let correlated = InputSpec::Correlated {
+        let correlated = InputSpec::CorrelatedGaussian {
             means: means.view(),
             covariance: covariance.view(),
         }
@@ -491,7 +507,7 @@ mod test {
         let means = array![0.0, 0.0];
         let marginal_scale = array![1.0, 1.0];
 
-        let compiled = InputSpec::Independent {
+        let compiled = InputSpec::IndependentGaussian {
             means: means.view(),
             marginal_scale: marginal_scale.view(),
         }

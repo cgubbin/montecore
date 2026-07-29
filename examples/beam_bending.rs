@@ -33,7 +33,7 @@ fn main() -> Result<(), MontecoreError> {
     let means = arr1(&[100.0, 10.0]);
     let marginal_scale = arr1(&[10.0, 2.0]);
 
-    let input = InputSpec::Independent {
+    let input = InputSpec::IndependentGaussian {
         means: means.view(),
         marginal_scale: marginal_scale.view(),
     };
@@ -48,7 +48,12 @@ fn main() -> Result<(), MontecoreError> {
         rel_tol: 1e-3,
     };
 
-    let result = MonteCarlo::run(input, BeamBending, sampling_method, options)?;
+    let result = MonteCarlo::run(input.clone(), BeamBending, sampling_method, options.clone())?;
+
+    println!("mean deflection = {:?}", result.statistics.mean);
+    println!("covariance = {:?}", result.statistics.covariance);
+
+    let result = MonteCarlo::run(input, BeamBending, SamplingMethod::Gaussian, options)?;
 
     println!("mean deflection = {:?}", result.statistics.mean);
     println!("covariance = {:?}", result.statistics.covariance);

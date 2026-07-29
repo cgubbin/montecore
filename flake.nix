@@ -48,6 +48,7 @@
           rustToolchain
 
           cargo-nextest
+          cargo-llvm-cov
           cargo-edit
           cargo-readme
           cargo-release

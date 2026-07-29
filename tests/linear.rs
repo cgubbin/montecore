@@ -80,7 +80,7 @@ fn gaussian_linear_covariance_matches_analytic() {
         sigma: arr2(&[[0.001, 0.0003], [0.0003, 0.002]]),
     };
 
-    let input = InputSpec::Correlated {
+    let input = InputSpec::CorrelatedGaussian {
         means: problem.mu.view(),
         covariance: problem.sigma.view(),
     };

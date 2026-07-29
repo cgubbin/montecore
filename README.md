@@ -77,7 +77,7 @@ let means = arr1(&[100.0, 10.0]);
 let stddev = arr1(&[5.0, 1.0]);
 
 let result = MonteCarlo::run(
-    InputSpec::Independent {
+    InputSpec::IndependentGaussian {
         means: means.view(),
         marginal_scale: stddev.view(),
     },
@@ -109,7 +109,7 @@ Montecore supports both independent and correlated inputs.
 ### Independent Inputs
 
 ```rust
-InputSpec::Independent {
+InputSpec::IndependentGaussian {
     means: means.view(),
     marginal_scale: marginal_scale.view(),
 };

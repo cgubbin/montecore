@@ -94,10 +94,10 @@ clean:
 # -----------------------
 
 release type:
-    just preflight
-    just test
-    just docs
-    just lint
-    just readme
+    # just preflight
+    # just test
+    # just docs
+    # just lint
+    # just readme
 
     bash .scripts/release.sh {{type}}

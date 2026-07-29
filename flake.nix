@@ -65,6 +65,8 @@
           gcc
           gdb
           lldb
+
+          openblas
         ];
 
         shellHook = ''
